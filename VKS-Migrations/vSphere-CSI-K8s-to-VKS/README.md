@@ -16,14 +16,18 @@ The application data is not copied. The same FCD is detached from the source clu
 
 ## Repository contents
 
-Start with step 0, then follow the step 1 walkthrough before using the companion script.
+For a single Deployment and PVC, use the vSphere Client plug-in if the Supervisor Service is installed, or run the operator console on a workstation. Both use the same guarded storage script and Velero restore workflow. For a manual migration, start with the kubeconfig guide and follow the storage walkthrough.
 
 | File | Purpose |
 |---|---|
 | [0. Obtain kubeconfigs](examples/0-obtain-kubeconfigs.md) | Verify source, Supervisor and VKS access |
 | [1. OpenShift to VKS using FCD adoption](examples/1-OCP-VKS-migration-example.md) | Detailed migration walkthrough |
+| [2. Migrate with the operator console](examples/2-migration-console.md) | Select source and destination, discover CSI workloads and adopt the disk with optional content verification before the Velero restore |
+| [3. Test operator SSO](examples/3-test-operator-sso.md) | Discover VKS storage and register a disposable FCD using Supervisor and VKS sessions without kubeconfigs |
+| [4. Migrate from the vSphere Client](examples/4-vsphere-client-plugin.md) | Pair an SSO session, discover workloads on an enrolled source, review the cutover and sign off on the destination |
 | [scripts/zero-copy-migration-poc-script.sh](scripts/zero-copy-migration-poc-script.sh) | Guarded FCD adoption; see [usage and validation](scripts/README.md). Metadata migration remains in the walkthrough |
 | [quick-s3-endpoint-for-testing.md](quick-s3-endpoint-for-testing.md) | Temporary S3-compatible endpoint for Velero lab testing |
+| [Supervisor Service and Velero plugin prototype](prototype/README.md) | Verify a completed FCD adoption and prepare a single-Deployment restore |
 
 ## When to use this approach
 

@@ -1,0 +1,22 @@
+{
+  "manifestVersion": "1.0.0.0",
+  "requirements": {
+    "plugin.api.version": "1.0.0.0"
+  },
+  "configuration": {
+    "nameKey": "plugin.name"
+  },
+  "definitions": {
+    "i18n": {
+      "locales": ["en-US"],
+      "definitions": {
+        "plugin.name": {"en-US": "VKS Migrations"}
+      }
+    }
+  },
+  "global": {
+    "view": {
+      "uri": "index.html"
+    }
+  }
+}

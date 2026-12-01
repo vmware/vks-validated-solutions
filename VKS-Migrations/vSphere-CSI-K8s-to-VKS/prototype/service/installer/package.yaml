@@ -1,0 +1,57 @@
+#@ load("@ytt:data", "data")
+#@ load("@ytt:assert", "assert")
+#@ load("@ytt:regexp", "regexp")
+#@ if not regexp.match("^.+@sha256:[a-f0-9]{64}$", data.values.bundle):
+#@   assert.fail("supply the published bundle by digest")
+#@ end
+---
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: PackageMetadata
+metadata:
+  name: fcd-handoff.migration.vks.example
+spec:
+  displayName: FCD Handoff Prototype
+  shortDescription: Migrate vSphere CSI workloads to VKS
+  longDescription: Hosts the vSphere Client migration plug-in and optional FCD handoff controller on a Supervisor.
+  providerName: VKS Migrations prototype
+---
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: Package
+metadata:
+  name: #@ "fcd-handoff.migration.vks.example." + data.values.serviceVersion
+spec:
+  refName: fcd-handoff.migration.vks.example
+  version: #@ data.values.serviceVersion
+  valuesSchema:
+    openAPIv3:
+      type: object
+      required: [namespace]
+      properties:
+        namespace: {type: string, minLength: 1, description: Supervisor Service installation namespace}
+        handoffEnabled: {type: boolean, default: true}
+        hostingNamespace: {type: string, minLength: 1, description: Supervisor namespace hosting the destination cluster}
+        targetNamespace: {type: string, minLength: 1, description: Destination VKS application namespace}
+        vksContext: {type: string, minLength: 1, description: Context in the VKS read-only kubeconfig}
+        kubeconfigSecret: {type: string, default: fcd-handoff-vks}
+        veleroNamespace: {type: string, default: velero}
+        consoleEnabled: {type: boolean, default: false}
+        consoleImage: {type: string, default: "registry.example.invalid/fcd-migration-console:0.1.0"}
+        consoleCredentials: {type: string, default: fcd-console-access}
+        consoleStateClaim: {type: string, default: fcd-console-evidence}
+        pluginEnabled: {type: boolean, default: false}
+        pluginImage: {type: string, default: "registry.example.invalid/fcd-client-plugin:0.1.0"}
+        pluginTlsSecret: {type: string, default: fcd-client-plugin-tls}
+        pluginConfigSecret: {type: string, default: fcd-client-plugin-config}
+        pluginStateClaim: {type: string, default: fcd-client-plugin-state}
+        pluginSourcesSecret: {type: string, default: ""}
+        pluginFixtureSecret: {type: string, default: ""}
+  template:
+    spec:
+      fetch:
+        - imgpkgBundle:
+            image: #@ data.values.bundle
+      template:
+        - ytt: {paths: [config/]}
+        - kbld: {paths: [.imgpkg/images.yml, "-"]}
+      deploy:
+        - kapp: {}

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>VKS migration console</title>
+    <link rel="stylesheet" href="/style.css">
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <span class="brandmark" aria-hidden="true"></span>
+        <strong>VKS Migrations</strong>
+        <span class="product">Operator console</span>
+      </div>
+    </header>
+    <main>
+      <nav aria-label="Workspace">
+        <button id="discover-tab" aria-current="page">Discovery</button>
+        <button id="runs-tab">Migration runs</button>
+      </nav>
+      <div id="message" role="alert" hidden></div>
+      <section id="discovery">
+        <div class="heading">
+          <div>
+            <h1>Workload discovery</h1>
+            <p>Find Deployments that can move to VKS with their existing vSphere disk.</p>
+          </div>
+          <button id="scan" class="primary" disabled>Scan source</button>
+        </div>
+        <div class="route" role="group" aria-label="Migration route">
+          <div>
+            <label for="source-profile">Source cluster</label>
+            <select id="source-profile" disabled><option>Discovering connections…</option></select>
+            <label for="source">Source namespace</label>
+            <select id="source" disabled></select>
+          </div>
+          <b aria-hidden="true">→</b>
+          <div>
+            <label for="destination-profile">Destination VKS cluster</label>
+            <select id="destination-profile" disabled><option>Discovering connections…</option></select>
+            <label for="destination">Destination namespace</label>
+            <select id="destination" disabled></select>
+          </div>
+          <div class="hosting">
+            <small>Supervisor namespace</small>
+            <strong id="hosting">Connecting…</strong>
+            <span id="supervisor-context"></span>
+            <button type="button" class="secondary-action" id="refresh-connections">Refresh connections</button>
+          </div>
+        </div>
+        <div id="connection-notices" aria-live="polite"></div>
+        <div id="notices"></div>
+        <div class="columns">
+          <section class="panel">
+            <div class="panel-title">
+              <h2>Source Deployments</h2>
+              <span id="count"></span>
+            </div>
+            <div id="workloads" class="empty">Scan the source namespace to inventory workloads and storage.</div>
+          </section>
+          <section class="panel review">
+            <div class="panel-title">
+              <h2>Migration plan</h2>
+            </div>
+            <div id="details" class="empty">Select a discovered Deployment to review its disk and migration options.</div>
+            <form id="approve" hidden>
+              <label id="filesystem-field" hidden>
+                Verified source filesystem
+                <input id="filesystem" autocomplete="off" placeholder="e.g. ext4">
+              </label>
+              <label for="verification">Content verification <span>(optional)</span></label>
+              <select id="verification" aria-describedby="verification-hint">
+                <option value="none">Skip content check</option>
+                <option value="sample">Deterministic file sample</option>
+                <option value="file">SHA-256 of a named file</option>
+              </select>
+              <div class="hint" id="verification-hint"></div>
+              <div id="file-fields" hidden>
+                <label>File path relative to the PVC root
+                  <input id="file" disabled placeholder="e.g. orders/manifest.csv" autocomplete="off">
+                </label>
+                <label>Expected SHA-256 <span>(optional)</span>
+                  <input id="checksum" disabled pattern="[0-9a-f]{64}" spellcheck="false" autocomplete="off">
+                </label>
+              </div>
+              <label id="snapshot-field">
+                Rollback snapshot class
+                <select id="snapshot"></select>
+              </label>
+              <label class="check">
+                <input id="protected" type="checkbox" required>
+                <span>I have an independent data backup, have paused external writers and reconcilers, and have checked destination storage access.</span>
+              </label>
+              <p class="hint">Approval stops the source Deployment. After protection checks, the script retains its PV and deletes the approved source PVC.</p>
+              <button class="primary" type="submit">Approve and migrate</button>
+            </form>
+          </section>
+        </div>
+      </section>
+      <section id="runs" hidden>
+        <div class="heading">
+          <div>
+            <h1>Migration runs</h1>
+            <p>Follow storage adoption, verification and application sign-off.</p>
+          </div>
+        </div>
+        <div class="columns">
+          <section class="panel">
+            <div class="panel-title">
+              <h2>Run history</h2>
+            </div>
+            <div id="history"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-title">
+              <h2>Run details</h2>
+            </div>
+            <div id="run-details"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

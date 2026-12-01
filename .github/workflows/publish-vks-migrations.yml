@@ -1,0 +1,71 @@
+name: Publish VKS Migrations Supervisor Service
+
+on:
+  push:
+    tags: ['vks-migrations-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vks-migrations-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.deleted == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: VKS-Migrations/vSphere-CSI-K8s-to-VKS
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Test release sources
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          bash -n scripts/zero-copy-migration-poc-script.sh
+          bash -n prototype/client_plugin/publish.sh
+          python3 -m unittest discover -s scripts/tests -p 'test_client_plugin*.py'
+          python3 scripts/tests/test_zero_copy_script.py
+
+      - name: Install verified Carvel tools
+        run: |
+          tools_dir="$RUNNER_TEMP/carvel"
+          mkdir "$tools_dir"
+          install_tool() {
+            local name=$1 version=$2 checksum=$3
+            curl --fail --silent --show-error --location --retry 3 \
+              "https://github.com/carvel-dev/$name/releases/download/v$version/$name-linux-amd64" \
+              --output "$tools_dir/$name"
+            printf '%s  %s\n' "$checksum" "$tools_dir/$name" | sha256sum --check
+            chmod 0755 "$tools_dir/$name"
+          }
+          install_tool ytt 0.52.2 76d5355a5135c59a1791f420f3094579f775cbf2a987328f920a05e1338f1e1f
+          install_tool kbld 0.50.0 5f3eae9bb1e15f745d9e5a1a3b422bcc3aff265f0b178392c2de617a5bbc02ea
+          install_tool imgpkg 0.49.2 1fbc3429cffadd8f8ee0fda85434890778100f69544cfa40152ccde35ed16a0e
+          echo "$tools_dir" >> "$GITHUB_PATH"
+
+      - name: Sign in to GHCR for this job
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish and verify the release
+        run: bash prototype/client_plugin/publish.sh "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vks-migrations"
+
+      - name: Save the Supervisor installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vks-migrations-service-${{ github.ref_name }}
+          path: ${{ runner.temp }}/service.yaml
+          if-no-files-found: error
+          overwrite: true

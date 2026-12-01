@@ -368,6 +368,15 @@ class ZeroCopyScriptTest(unittest.TestCase):
         self.assert_failed(result)
         self.assertEqual(self.mutations(calls), [])
 
+    def test_stale_discovery_identities_stop_before_any_storage_write(self):
+        for key in ("EXPECTED_SOURCE_PVC_UID", "EXPECTED_SOURCE_PV_UID", "EXPECTED_SOURCE_CLUSTER_UID",
+                    "EXPECTED_SUPERVISOR_CLUSTER_UID", "EXPECTED_VKS_CLUSTER_UID"):
+            with self.subTest(key=key):
+                result, calls = self.run_script(overrides={key: "replaced"})
+                self.assert_failed(result)
+                self.assertIn("reviewed plan", result.stderr)
+                self.assertEqual(self.mutations(calls), [])
+
     def test_unreadable_config_is_rejected_before_api_calls(self):
         result, calls = self.run_script(overrides={"OCP_KUBECONFIG": str(self.directory / "missing")})
         self.assert_failed(result)

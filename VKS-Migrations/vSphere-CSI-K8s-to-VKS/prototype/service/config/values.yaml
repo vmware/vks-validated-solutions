@@ -1,0 +1,20 @@
+#@data/values-schema
+---
+namespace: ""
+handoffEnabled: true
+hostingNamespace: ""
+targetNamespace: ""
+vksContext: ""
+kubeconfigSecret: fcd-handoff-vks
+veleroNamespace: velero
+consoleEnabled: false
+consoleImage: registry.example.invalid/fcd-migration-console:0.1.0
+consoleCredentials: fcd-console-access
+consoleStateClaim: fcd-console-evidence
+pluginEnabled: false
+pluginImage: registry.example.invalid/fcd-client-plugin:0.1.0
+pluginTlsSecret: fcd-client-plugin-tls
+pluginConfigSecret: fcd-client-plugin-config
+pluginStateClaim: fcd-client-plugin-state
+pluginSourcesSecret: ""
+pluginFixtureSecret: ""

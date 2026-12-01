@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VKS Migrations</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="/api/ui/htmlClientSdk.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header><div class="shell"><h1>VKS Migrations</h1><span id="operator"></span></div></header>
+  <main>
+    <p id="status" role="status">Connecting to the vSphere Client…</p>
+    <p id="error" role="alert" hidden></p>
+    <fieldset id="workspace" disabled>
+      <legend class="sr-only">Migration workspace</legend>
+      <section id="connection" hidden>
+        <div class="fields">
+          <label>Destination route<select id="route"></select></label>
+          <div class="text-field"><small>Supervisor namespace</small><strong id="hosting"></strong></div>
+          <div class="text-field"><small>VKS cluster</small><strong id="cluster"></strong></div>
+          <button type="button" id="pair">Connect Kubernetes access</button>
+          <button type="button" id="disconnect" hidden>Disconnect</button>
+        </div>
+        <div id="pair-instructions" hidden>
+          <h2>Pair your operator session</h2>
+          <p>Run the command from the prototype directory on your workstation. Use the plug-in URL supplied by your administrator. Enter the code and your SSO password when prompted.</p>
+          <pre id="pair-command"></pre>
+          <p>One-time code <strong id="pair-code"></strong> <span id="pair-expiry"></span></p>
+        </div>
+      </section>
+      <div id="tools" hidden>
+        <nav aria-label="Workspace views">
+          <button type="button" id="storage-tab" aria-current="page">Destination storage</button>
+          <button type="button" id="migration-tab" hidden>Workload migration</button>
+          <button type="button" id="runs-tab" hidden>Migration runs</button>
+        </nav>
+        <section id="storage-panel">
+          <h2>Discover destination storage</h2>
+          <form id="discover" class="fields">
+            <label>VKS application namespace<input id="storage-namespace" required value="default" autocomplete="off"></label>
+            <button type="submit" class="primary">Discover storage</button>
+          </form>
+          <div id="inventory" hidden>
+            <h3>Persistent volume claims</h3>
+            <div class="scroll"><table><thead><tr><th>VKS claim</th><th>Supervisor claim</th><th>Backing FCD</th></tr></thead><tbody id="claims"></tbody></table></div>
+            <p id="claim-count"></p>
+            <h3>Test volume registration</h3>
+            <p>The admission check submits a server dry-run. A live test allocates one blank 1 GiB disk and submits it to the Supervisor.</p>
+            <div class="actions"><button type="button" id="dry-run">Check admission</button><button type="button" id="prepare-disk" hidden>Register a test disk…</button></div>
+            <form id="register" class="confirm" hidden>
+              <label class="check"><input type="checkbox" required> Create a new 1 GiB disk on this route and retain the test resources for inspection.</label>
+              <button type="submit" class="primary">Register test disk</button>
+              <button type="button" id="cancel-disk">Cancel</button>
+            </form>
+            <p id="registration-result" role="status" hidden></p>
+          </div>
+        </section>
+        <section id="migration-panel" hidden>
+          <h2>Discover source workloads</h2>
+          <form id="scan" class="fields">
+            <label>Source cluster<select id="source" required></select></label>
+            <label>Source namespace<select id="source-ns" required></select></label>
+            <label>VKS application namespace<select id="target-ns" required></select></label>
+            <button type="submit" class="primary">Scan source</button>
+          </form>
+          <p id="scan-notices" hidden></p>
+          <div id="plan" hidden>
+            <h3>Migration plan</h3>
+            <label>Deployment<select id="workload"></select></label>
+            <p id="workload-detail"></p>
+            <ul id="blockers"></ul>
+            <form id="approve" hidden>
+              <div class="fields">
+                <label id="fs-label">Verified filesystem<input id="filesystem" placeholder="e.g. ext4"></label>
+                <label>Snapshot class<select id="snapshot"></select></label>
+                <label>Content verification<select id="verification">
+                  <option value="none">Skip</option><option value="sample">Deterministic file sample</option><option value="file">SHA-256 of a file</option>
+                </select></label>
+              </div>
+              <p id="sample-hint" hidden>Reads up to 96 KiB from up to eight files on each side. Changes outside the sample can go undetected.</p>
+              <div id="file-fields" class="fields" hidden>
+                <label>File relative to PVC root<input id="file" autocomplete="off"></label>
+                <label>Expected SHA-256 (optional)<input id="checksum" pattern="[a-fA-F0-9]{64}" autocomplete="off"></label>
+              </div>
+              <div class="confirm">
+                <p>Approval stops the source Deployment, retains its PV and deletes the reviewed source PVC before storage adoption.</p>
+                <label class="check"><input type="checkbox" id="protected" required> I have an independent data backup, have paused external writers and reconcilers, and have checked destination storage access.</label>
+                <button type="submit" class="primary">Approve and migrate</button>
+              </div>
+            </form>
+          </div>
+        </section>
+        <section id="runs-panel" hidden>
+          <div class="heading"><h2>Migration runs</h2><button id="refresh-runs" type="button">Refresh runs</button></div>
+          <div id="runs"></div>
+        </section>
+      </div>
+    </fieldset>
+  </main>
+</body>
+</html>

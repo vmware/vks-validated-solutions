@@ -36,18 +36,22 @@ Optional environment:
                      Default to unique names derived from PVC_NAME and RUN_ID
   OUTPUT_DIR         New directory for rollback JSON and manifests; by default
                      a private temporary directory is created and retained
+  EXPECTED_SOURCE_PVC_UID, EXPECTED_SOURCE_PV_UID
+  EXPECTED_SOURCE_CLUSTER_UID, EXPECTED_VKS_CLUSTER_UID, EXPECTED_SUPERVISOR_CLUSTER_UID
+                     Optional identities pinned by a reviewed discovery plan
 
 Before confirming: stop writers and their controllers, take an independent data
 backup and a compatible source snapshot where supported, complete the manifest-
-only Velero backup, record a known checksum, and verify destination datastore
-access, storage policy and hosting namespace. The script does not do these tasks.
+only Velero backup, and verify destination datastore access, storage policy and
+hosting namespace. If using a content check, capture its source result before
+cutover. The operator console can take a bounded sample or hash a named file.
 
 Preflight and server dry-runs precede an exact FCD-ID confirmation. The legacy
 CONFIRM_DESTRUCTIVE_CUTOVER=YES alone cannot approve deletion. The script then
 sets the source PV to Retain and deletes the UID-checked source PVC. Existing
 targets cause a stop. No source PVs, snapshots or finalizers are removed; no
 rollback or cleanup is automatic. Inspect partial runs before retrying. Restore
-metadata, validate data through a read-only reader, and restart workloads manually.
+metadata, complete any chosen read-only content check, and start workloads manually.
 HELP
 }
 [[ $# -le 1 ]] || { usage >&2; exit 1; }
@@ -119,6 +123,12 @@ require_namespace sup "$SUPERVISOR_NS"
 SRC_CLUSTER_UID=$(get_json ocp namespace kube-system | field '.metadata.uid')
 DST_CLUSTER_UID=$(get_json vks namespace kube-system | field '.metadata.uid')
 SUP_CLUSTER_UID=$(get_json sup namespace kube-system | field '.metadata.uid')
+# A caller may have approved this plan minutes ago. Check its identities inside
+# the cutover process as well as its own fresh reads and API preconditions.
+[[ "${EXPECTED_SOURCE_CLUSTER_UID:-$SRC_CLUSTER_UID}" == "$SRC_CLUSTER_UID" &&
+   "${EXPECTED_VKS_CLUSTER_UID:-$DST_CLUSTER_UID}" == "$DST_CLUSTER_UID" &&
+   "${EXPECTED_SUPERVISOR_CLUSTER_UID:-$SUP_CLUSTER_UID}" == "$SUP_CLUSTER_UID" ]] ||
+  die 'Cluster identity differs from the reviewed plan.'
 [[ "$SRC_CLUSTER_UID" != "$DST_CLUSTER_UID" && "$SRC_CLUSTER_UID" != "$SUP_CLUSTER_UID" && "$DST_CLUSTER_UID" != "$SUP_CLUSTER_UID" ]] ||
   die 'Source, destination VKS and Supervisor must identify three distinct Kubernetes APIs.'
 SRC_PVC_JSON=$(get_json ocp -n "$SOURCE_NS" pvc "$PVC_NAME")
@@ -126,6 +136,9 @@ SRC_PVC_UID=$(field '.metadata.uid' <<<"$SRC_PVC_JSON")
 PV_NAME=$(field '.spec.volumeName' <<<"$SRC_PVC_JSON")
 SRC_PV_JSON=$(get_json ocp pv "$PV_NAME")
 SRC_PV_UID=$(field '.metadata.uid' <<<"$SRC_PV_JSON")
+[[ "${EXPECTED_SOURCE_PVC_UID:-$SRC_PVC_UID}" == "$SRC_PVC_UID" &&
+   "${EXPECTED_SOURCE_PV_UID:-$SRC_PV_UID}" == "$SRC_PV_UID" ]] ||
+  die 'Source PVC or PV identity differs from the reviewed plan.'
 FCD_UUID=$(field '.spec.csi.volumeHandle' <<<"$SRC_PV_JSON")
 [[ "$FCD_UUID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] ||
   die 'Source volumeHandle must be an FCD UUID. VKS Supervisor-PVC handles require VKS-to-VKS migration.'

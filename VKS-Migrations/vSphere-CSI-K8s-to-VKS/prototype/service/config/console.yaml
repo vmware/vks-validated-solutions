@@ -1,0 +1,50 @@
+#@ load("@ytt:data", "data")
+#@ v = data.values
+#@ if v.consoleEnabled:
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fcd-migration-console
+  namespace: #@ v.namespace
+spec:
+  replicas: 1
+  #! The worker and its private evidence volume have one owner at a time.
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: fcd-migration-console}
+  template:
+    metadata:
+      labels: {app: fcd-migration-console}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: console
+          image: #@ v.consoleImage
+          args: [--config, /access/console.json, --state-dir, /state/runs]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: access, mountPath: /access, readOnly: true}
+            - {name: evidence, mountPath: /state}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: access
+          secret:
+            secretName: #@ v.consoleCredentials
+        - name: evidence
+          persistentVolumeClaim:
+            claimName: #@ v.consoleStateClaim
+        - name: tmp
+          emptyDir: {}
+#@ end

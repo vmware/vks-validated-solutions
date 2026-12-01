@@ -1,0 +1,106 @@
+#@ load("@ytt:data", "data")
+#@ v = data.values
+#@ if v.pluginEnabled:
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fcd-client-plugin
+  namespace: #@ v.namespace
+spec:
+  replicas: 1
+  #! One process owns the session table and the run journal.
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: fcd-client-plugin}
+  template:
+    metadata:
+      labels: {app: fcd-client-plugin}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: plugin
+          image: #@ v.pluginImage
+          args:
+            - --listen
+            - 0.0.0.0
+            - --port
+            - "8443"
+            - --tls-cert
+            - /tls/tls.crt
+            - --tls-key
+            - /tls/tls.key
+            - --config
+            - /config/plugin.json
+            - --state-dir
+            - /state
+          ports:
+            - {name: https, containerPort: 8443}
+          readinessProbe:
+            httpGet: {scheme: HTTPS, port: https, path: /healthz}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          #@ if v.pluginFixtureSecret:
+          env:
+            - name: GOVC_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: #@ v.pluginFixtureSecret
+                  key: GOVC_USERNAME
+            - name: GOVC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: #@ v.pluginFixtureSecret
+                  key: GOVC_PASSWORD
+          #@ end
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: state, mountPath: /state}
+            - {name: tmp, mountPath: /tmp}
+            #@ if v.pluginSourcesSecret:
+            - {name: sources, mountPath: /sources, readOnly: true}
+            #@ end
+      volumes:
+        - name: tls
+          secret:
+            secretName: #@ v.pluginTlsSecret
+            defaultMode: 0440
+        - name: config
+          secret:
+            secretName: #@ v.pluginConfigSecret
+            defaultMode: 0440
+        - name: state
+          persistentVolumeClaim:
+            claimName: #@ v.pluginStateClaim
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 64Mi}
+        #@ if v.pluginSourcesSecret:
+        - name: sources
+          secret:
+            secretName: #@ v.pluginSourcesSecret
+            defaultMode: 0440
+        #@ end
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fcd-client-plugin
+  namespace: #@ v.namespace
+spec:
+  type: LoadBalancer
+  selector: {app: fcd-client-plugin}
+  ports:
+    - {name: https, port: 443, targetPort: https}
+#@ end

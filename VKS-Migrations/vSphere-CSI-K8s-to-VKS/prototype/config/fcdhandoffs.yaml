@@ -1,0 +1,65 @@
+#@ load("@ytt:data", "data")
+#@ if data.values.handoffEnabled:
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: fcdhandoffs.migration.vks.example
+  annotations:
+    kapp.k14s.io/delete-strategy: orphan
+spec:
+  group: migration.vks.example
+  scope: Namespaced
+  names:
+    kind: FCDHandoff
+    plural: fcdhandoffs
+    singular: fcdhandoff
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - {name: Phase, type: string, jsonPath: .status.phase}
+        - {name: Deployment, type: string, jsonPath: .spec.deployment}
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [sourceNamespace, deployment, backupName, fcdID, filesystem, capacity, supervisor, destination]
+              x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: Create a new handoff to change the reviewed identity or workload.
+              properties:
+                sourceNamespace: &namespace {type: string, minLength: 1, maxLength: 63}
+                deployment: {type: string, minLength: 1, maxLength: 253}
+                backupName: &name {type: string, minLength: 1, maxLength: 253}
+                backupRunUID: {type: string, maxLength: 36, pattern: '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'}
+                fcdID: {type: string, maxLength: 36, pattern: '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'}
+                filesystem: {type: string, minLength: 1, maxLength: 64}
+                capacity: {type: string, minLength: 1, maxLength: 64}
+                supervisor: &binding
+                  type: object
+                  required: [clusterUID, namespace, pvc, pvcUID, pv, pvUID]
+                  properties:
+                    clusterUID: *name
+                    namespace: *namespace
+                    pvc: *name
+                    pvcUID: *name
+                    pv: *name
+                    pvUID: *name
+                destination: *binding
+            status:
+              type: object
+              properties:
+                observedGeneration: {type: integer, format: int64}
+                phase: {type: string, enum: [Prepared, Blocked]}
+                message: {type: string}
+                restore:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+#@ end

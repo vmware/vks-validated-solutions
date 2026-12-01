@@ -1,0 +1,31 @@
+{
+  "sources": {
+    "vanilla-lab": {
+      "kubeconfig": "~/source-kubeconfig",
+      "namespace": "orders",
+      "velero": "velero",
+      "location": "default"
+    }
+  },
+  "destinations": {
+    "vks-lab": {
+      "vks": {
+        "kubeconfig": "~/vks-kubeconfig",
+        "context": "orders-vks",
+        "namespace": "orders-restored",
+        "velero": "velero",
+        "location": "default"
+      },
+      "supervisor": {
+        "kubeconfig": "~/supervisor-kubeconfig",
+        "context": "supervisor:team-a",
+        "namespace": "team-a"
+      },
+      "supervisorStorageClass": "vsan-esa-default-policy-raid5"
+    }
+  },
+  "controllerBinary": "/usr/local/bin/fcd-handoff",
+  "handoffMode": "local",
+  "readerImage": "busybox:1.37",
+  "sampleReaderImage": "python:3.12-alpine"
+}

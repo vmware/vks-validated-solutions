@@ -1,0 +1,30 @@
+# vSphere Client migration plug-in validation, 1 December 2026
+
+The plug-in HTTPS backend registered a new 1 GiB FCD through the lab Supervisor and discovered a migration candidate on the vanilla source. The remote UI ran in headless Chrome against a simulated vSphere Client SDK. The service and remote extension still need an installation test in the actual vSphere Client. [Operator walkthrough](../../examples/4-vsphere-client-plugin.md) · [Installation](../../prototype/client_plugin/INSTALL.md)
+
+## Live environment and results
+
+The lab ran vCenter 9.0.2 build 25148086, Supervisor Kubernetes v1.32.9+vmware.2-fips, VKS Kubernetes v1.35.5+vmware.1 and a vanilla Kubernetes v1.35.10 source with vSphere CSI v3.7.4. The service ran on workstation loopback over verified HTTPS. The source used its enrolled credential. The Supervisor and VKS calls used the individual operator's WCP sessions.
+
+| Check | Result |
+|---|---|
+| vCenter session handling | The harness obtained a single-use ticket from its own authenticated vCenter session. The plug-in submitted it to the real VI JSON `CloneSession` operation, read the matching user and logged out the clone. The parent session remained usable. The harness supplied the ticket in place of the uninstalled extension's browser PSID exchange. |
+| Pairing and discovery | The terminal helper paired two issued WCP sessions with the tab's one-time code. A second run exercised the normal terminal SSO flow to obtain and pair both sessions. The backend checked the operator on both Kubernetes APIs, group membership on the Supervisor, the enrolled VKS endpoint and distinct cluster identities. Destination discovery traced both bound claims in the selected VKS application namespace through guest PVs and Supervisor bindings to physical FCDs. |
+| Workload selection | The service found one eligible source namespace with one direct-FCD claim and offered 23 active VKS namespaces. Scanning the existing source Deployment returned its review and no route blockers. This scan issued admission previews and left that workload running. |
+| Registration | An admission dry-run allocated no disk. A separate, explicitly enabled fixture request created a new 1 GiB blank disk and submitted a real `CnsRegisterVolume`. The Supervisor reported success and bound the PVC and PV. Independent Kubernetes, CNS and vStorage queries matched the recorded object UIDs, disk UUID, capacity and datastore and found no attached consumer. |
+| Fixture cleanup | The new PVC owned its registration, its PV had reclaim policy `Delete`, and no guest PV referenced it. Deleting that one PVC with its UID and resourceVersion let the controllers reclaim the fixture. The CR, PVC, PV, CNS entry and FCD were subsequently absent. The before/after UIDs matched for 12 pre-existing hosting-namespace PVCs, 6 guest PVCs, 7 guest PVs and the initially empty hosting-namespace registration list. |
+| vCenter registration inventory | A read-only `ExtensionManager.FindExtension` confirmed that the prototype's key was unused. The plug-in installer previews the manifest and full server certificate. The live vCenter extension inventory was left unchanged. |
+
+## Live migration attempt
+
+A second, isolated fixture had its own source namespace, a new static 1 GiB FCD, a bound PV/PVC, a zero-replica Deployment and an empty destination namespace. Approval through the HTTPS API passed destination permission checks, preflight and source quiescing. During **Protecting source snapshot**, the vanilla CSI syncer reported that vCenter denied its request to register the new static disk with CNS. The snapshotter then reported that CNS could not find the disk.
+
+The worker recorded the failure for review. The source claim remained bound, its PV retained the disk, and the destination had no adopted claim or restored workload. No CSI permission was changed. The new source namespace, zero-replica Deployment, bound PVC/PV, FCD, failed snapshot and retained snapshot content were kept for diagnosis. Cleanup checked 97 namespaced resource types, removed the newly created guest namespace using its UID and resourceVersion, and confirmed its absence. The baseline checks retained the UIDs of the 5 source Deployments, 1 PV, 1 PVC and 8 source namespaces, 44 guest Deployments, 2 StatefulSets, 7 PVs, 6 PVCs and 23 guest namespaces, and 12 hosting-namespace PVCs. Full adoption of a live application FCD, its Velero restore, and destination writer startup through the installed Client remain unverified.
+
+## Image, browser and regression checks
+
+The Linux/amd64 image booted as UID 65532 with a read-only root filesystem in an isolated container. Its TLS readiness endpoint and manifest worked. The packaged Bash script passed its syntax check. The Go verifier, kubectl v1.35.0, govc v0.56.0 and jq 1.8.2 executed. The plug-in-only Carvel values rendered an HTTPS LoadBalancer Service and one Deployment with automatic service-account token mounting disabled. The handoff-only and combined configurations also rendered. After stopping the build registry, a disconnected import into a second empty registry recovered the bundle. The rendered Deployment referenced the relocated image, and its config and all 17 layers matched their digests.
+
+Headless Chrome exercised the SDK callback, pairing, destination inventory, registration consent and dry-run, migration review, optional verification, run history, separate startup approval, disconnect, light and dark themes and narrow and wide layouts. These checks used simulated SDK and service responses.
+
+The 19 plug-in tests, 22 console tests, 21 storage script tests and 15 SSO probe tests passed with zero skips. They include the existing Bash script executing a simulated migration through the plug-in, operator attribution at cutover and sign-off, rejected permissions before downtime, expiry, TLS origin selection, and cleanup of the private files used to pass credentials to CLI processes. [Earlier handoff and restore action tests](live-handoff-validation-2026-11-23.md) · [Earlier SSO probe and registration tests](live-sso-registration-2026-12-01.md)

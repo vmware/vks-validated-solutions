@@ -1,0 +1,112 @@
+#@ load("@ytt:data", "data")
+#@ load("@ytt:assert", "assert")
+#@ v = data.values
+#@ if v.handoffEnabled:
+#@ if not (v.hostingNamespace and v.targetNamespace and v.vksContext):
+#@   assert.fail("the handoff controller requires hostingNamespace, targetNamespace and vksContext")
+#@ end
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fcd-handoff
+  namespace: #@ v.namespace
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: fcd-handoff
+  namespace: #@ v.hostingNamespace
+rules:
+  - apiGroups: [migration.vks.example]
+    resources: [fcdhandoffs]
+    verbs: [list]
+  - apiGroups: [migration.vks.example]
+    resources: [fcdhandoffs/status]
+    verbs: [update]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: fcd-handoff
+  namespace: #@ v.hostingNamespace
+subjects:
+  - kind: ServiceAccount
+    name: fcd-handoff
+    namespace: #@ v.namespace
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: fcd-handoff
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: fcd-handoff-volume-reader
+rules:
+  - apiGroups: [""]
+    resources: [persistentvolumes]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [namespaces]
+    resourceNames: [kube-system]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: fcd-handoff-volume-reader
+subjects:
+  - kind: ServiceAccount
+    name: fcd-handoff
+    namespace: #@ v.namespace
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: fcd-handoff-volume-reader
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fcd-handoff
+  namespace: #@ v.namespace
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: fcd-handoff}
+  template:
+    metadata:
+      labels: {app: fcd-handoff}
+    spec:
+      serviceAccountName: fcd-handoff
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: controller
+          image: registry.example.invalid/fcd-handoff-controller:0.1.0
+          args:
+            - #@ "--supervisor-namespace=" + v.hostingNamespace
+            - #@ "--vks-namespace=" + v.targetNamespace
+            - #@ "--velero-namespace=" + v.veleroNamespace
+            - #@ "--vks-context=" + v.vksContext
+            - --vks-kubeconfig=/var/run/vks/kubeconfig
+          resources:
+            requests: {cpu: 100m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: vks, mountPath: /var/run/vks, readOnly: true}
+      volumes:
+        - name: vks
+          secret:
+            secretName: #@ v.kubeconfigSecret
+            items:
+              - {key: kubeconfig, path: kubeconfig}
+#@ end
