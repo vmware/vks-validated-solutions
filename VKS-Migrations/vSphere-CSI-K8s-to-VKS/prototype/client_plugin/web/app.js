@@ -111,16 +111,34 @@ async function pollPairing() {
   }
 }
 
+function shellQuote(value) {
+  return "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
+function workstationPath(path) {
+  // Only the leading ~/ expands. Spaces, quotes and dollar signs in the filename stay literal.
+  return path.startsWith("~/") ? '"$HOME"/' + shellQuote(path.slice(2)) : shellQuote(path);
+}
+
+function pairingCommand(pairing, route, user) {
+  const command = ["python3 -m client_plugin.pair", "--plugin", shellQuote(pairing.pluginURL),
+    "--supervisor", shellQuote(route.supervisor), "--namespace", shellQuote(route.hostingNamespace),
+    "--cluster", shellQuote(route.cluster), "--sso-user", shellQuote(user.replace(/^sso:/i, ""))];
+  if (pairing.pluginCA) command.push("--plugin-ca", workstationPath(pairing.pluginCA));
+  if (pairing.supervisorCA) command.push("--supervisor-ca", workstationPath(pairing.supervisorCA));
+  return command.join(" ");
+}
+
 el("pair").onclick = () => action("Requesting a pairing code…", async () => {
   endPairing();
   const result = await api("pair/start", {route: selectedRoute().id});
-  const route = result.route;
-  // Quote the displayed command for a POSIX shell; the code is entered at the
-  // CLI prompt, outside shell history. The plug-in URL comes from the operator.
-  const quote = value => "'" + String(value).replaceAll("'", "'\\''") + "'";
-  el("pair-command").textContent = "python3 -m client_plugin.pair --plugin \"$PLUGIN_URL\" --supervisor " +
-    quote(route.supervisor) + " --namespace " + quote(route.hostingNamespace) + " --cluster " + quote(route.cluster) +
-    " --sso-user " + quote(session.user.replace(/^sso:/i, ""));
+  if (result.pairing?.pluginURL) {
+    message("pair-help", "Run this command from vSphere-CSI-K8s-to-VKS/prototype on your workstation. Enter the code and your SSO password when prompted.");
+    message("pair-command", pairingCommand(result.pairing, result.route, session.user));
+  } else {
+    message("pair-help", "Run the pairing helper supplied by your administrator. Enter the code and your SSO password when prompted.");
+    message("pair-command");
+  }
   el("pair-code").textContent = result.code;
   el("pair-expiry").textContent = ` · expires in ${Math.ceil(result.expiresIn / 60)} min`;
   el("pair-instructions").hidden = false;

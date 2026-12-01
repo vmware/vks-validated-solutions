@@ -1,7 +1,7 @@
 {
-  "manifestVersion": "1.0.0.0",
+  "manifestVersion": "1.0.0",
   "requirements": {
-    "plugin.api.version": "1.0.0.0"
+    "plugin.api.version": "1.0.0"
   },
   "configuration": {
     "nameKey": "plugin.name"

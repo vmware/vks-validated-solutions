@@ -30,7 +30,7 @@ Install Velero on source and destination with access to the same backup bucket a
 ## 2. Connect your operator session
 
 1. Sign in to the vSphere Client and open **VKS Migrations**. Verify the displayed user, choose **Destination route**, and check the Supervisor namespace and VKS cluster.
-2. Select **Connect Kubernetes access**. On your workstation, change to `vSphere-CSI-K8s-to-VKS/prototype` and set `PLUGIN_URL` to the service's HTTPS origin supplied by the administrator. Run the command shown in the plug-in. If the workstation uses private trust anchors, append `--plugin-ca /path/to/plugin-ca.pem` and `--supervisor-ca /path/to/supervisor-ca.pem` as applicable.
+2. Select **Connect Kubernetes access**. On your workstation, change to `vSphere-CSI-K8s-to-VKS/prototype` and run the displayed command. It includes the enrolled service URL and any configured workstation CA paths. If the panel directs you to a pairing helper, run the helper supplied with your installation.
 3. Enter the one-time pairing code and the selected user's SSO password at the terminal prompts. The helper obtains separate Supervisor and guest API credentials from WCP. The service verifies the vSphere Client identity against both Kubernetes APIs and checks Supervisor group membership. The default operator group is `Administrators` in the enrolled SSO domain. Each API still evaluates the operator's permissions for the requested resource.
 4. Return to the tab when **Kubernetes access connected** appears. Select **Disconnect** when finished. To use a different destination, pair that route with its own Supervisor and VKS sessions.
 

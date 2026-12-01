@@ -1,7 +1,7 @@
 // Browser integration of the remote UI with a simulated vSphere frame and API.
 // Run with Node 18+ and Google Chrome (set CHROME_BIN for another installation).
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
+import {execFileSync, spawn} from "node:child_process";
 import {once} from "node:events";
 import {existsSync} from "node:fs";
 import {mkdtemp, readFile, rm} from "node:fs/promises";
@@ -16,7 +16,27 @@ assert.ok(chromePath, "Set CHROME_BIN to an installed Chrome or Chromium binary"
 const web = new URL("../../prototype/client_plugin/web/", import.meta.url);
 const route = {id: "lab", supervisor: "https://supervisor.example", hostingNamespace: "hosting", cluster: "vks"};
 const posts = [], errors = [], marker = "test-sdk-session";
+const username = "LAB\\O'Connor";
+const pluginURL = "https://pair.example:9443";
+let pairing = {pluginURL, pluginCA: "~/lab certs/plugin's CA.pem", supervisorCA: "/etc/lab certs/supervisor.pem"};
+let pairingCode = "TEST-CODE";
 let paired = false, activated = false;
+
+// Decode the displayed POSIX command the way the workstation shell would.
+// Stand in for python3 so this test never opens a real pairing session.
+function commandOptions(command) {
+  const shell = 'python3() { printf "%s\\0" "$@"; }\n' + command;
+  const args = execFileSync("/bin/sh", ["-c", shell], {encoding: "utf8"}).split("\0");
+  assert.equal(args.pop(), "");
+  assert.deepEqual(args.splice(0, 2), ["-m", "client_plugin.pair"]);
+  const options = {};
+  for (let i = 0; i < args.length; i += 2) {
+    assert.ok(args[i].startsWith("--") && !Object.hasOwn(options, args[i]), args[i]);
+    options[args[i]] = args[i + 1];
+  }
+  return options;
+}
+
 const fixture = http.createServer(async (req, res) => {
   function send(type, body) { res.writeHead(200, {"Content-Type": type}); res.end(body); }
   try {
@@ -39,8 +59,8 @@ const fixture = http.createServer(async (req, res) => {
     const data = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
     if (method !== "session") posts.push({method, data});
     const cases = {
-      session: {user: "sso:user@example", routes: [route], pairedRoute: paired ? "lab" : null, migrationEnabled: true, registrationEnabled: true},
-      "pair/start": {code: "TEST-CODE", expiresIn: 100, route},
+      session: {user: "sso:" + username, routes: [route], pairedRoute: paired ? "lab" : null, migrationEnabled: true, registrationEnabled: true},
+      "pair/start": {code: pairingCode, expiresIn: 100, route, pairing},
       discover: {review: "storage-review", discovery: {guestNamespace: "apps", hostingNamespace: "hosting", supervisorPVCs: ["sup-pvc"],
         guestClaims: [{pvc: "orders-disk", supervisorPVC: "sup-pvc", fcd: "fixture-fcd"}]}},
       register: {registration: data.mode === "dry-run" ? {dryRun: "admitted"} : {pvc: "test-pvc", pv: "test-pv", fcd: "new-fcd"}},
@@ -111,6 +131,14 @@ try {
   assert.ok(await ui(`id("tools").hidden`));
   await click("pair");
   await wait(`id("pair-code").textContent==="TEST-CODE"`);
+  const command = await ui(`id("pair-command").textContent`);
+  assert.ok(!command.includes("$PLUGIN_URL") && !command.includes(pairingCode));
+  assert.ok(command.includes('"$HOME"'), "Home-relative CA paths expand on the operator workstation");
+  const expectedOptions = {"--plugin": pluginURL, "--supervisor": route.supervisor,
+    "--namespace": route.hostingNamespace, "--cluster": route.cluster, "--sso-user": username};
+  assert.deepEqual(commandOptions(command), {...expectedOptions,
+    "--plugin-ca": path.join(process.env.HOME, "lab certs/plugin's CA.pem"),
+    "--supervisor-ca": pairing.supervisorCA});
   paired = true;
   await wait(`!id("tools").hidden`);
   assert.ok(await ui(`d.documentElement.scrollWidth <= d.documentElement.clientWidth`), "Workspace fits narrow iframe");
@@ -145,6 +173,18 @@ try {
   assert.ok(await ui(`id("runs").textContent.includes("Signed off by reviewer")`));
   await click("disconnect");
   await wait(`id("tools").hidden`);
+  pairing = {pluginURL};
+  pairingCode = "SYSTEM-TRUST";
+  await click("pair");
+  await wait(`id("pair-code").textContent==="SYSTEM-TRUST"`);
+  assert.deepEqual(commandOptions(await ui(`id("pair-command").textContent`)), expectedOptions);
+
+  pairing = undefined;
+  pairingCode = "LEGACY";
+  await click("pair");
+  await wait(`id("pair-code").textContent==="LEGACY"`);
+  assert.ok(await ui(`id("pair-command").hidden && !id("pair-command").textContent`));
+  assert.match(await ui(`id("pair-instructions").innerText`), /helper/i);
   assert.deepEqual(errors, []);
   console.log("Passed remote SDK bootstrap, pairing, scoped discovery, confirmed registration, reviewed migration, sign-off and disconnect.");
 } finally {

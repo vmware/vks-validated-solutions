@@ -2,8 +2,11 @@
 
 from copy import copy
 import json
+import os
 from pathlib import Path
+import stat
 import sys
+import tempfile
 import time
 import unittest
 from unittest.mock import patch
@@ -13,6 +16,51 @@ import test_migration_console as console_fixture
 from client_plugin.migrations import MigrationService
 from client_plugin.vcenter import APIError
 from console.kube import Problem
+
+
+class JournalRemountTests(unittest.TestCase):
+    def setUp(self):
+        private_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(private_dir.cleanup)
+        self.root = Path(private_dir.name)
+        self.state = self.root / "state"
+        self.config = {"sources": {"test": {}}}
+
+    def test_reopen_after_fsgroup_remount(self):
+        service = MigrationService(self.config, self.state)
+        service.worker.file_lock.close()
+        journal = self.state / "migrations"
+        marker = journal / "retained-marker"
+        marker.write_text("original journal")
+        journal.chmod(0o2770)
+        parent_mode = self.state.stat().st_mode
+        restarted = MigrationService(self.config, self.state)
+        self.addCleanup(restarted.worker.file_lock.close)
+        self.assertEqual(stat.S_IMODE(journal.stat().st_mode), 0o700)
+        self.assertEqual(marker.read_text(), "original journal")
+        self.assertEqual(self.state.stat().st_mode, parent_mode)
+
+    def test_refuses_foreign_owner(self):
+        self.state.mkdir()
+        journal = self.state / "migrations"
+        journal.mkdir()
+        journal.chmod(0o770)
+        with patch("client_plugin.migrations.os.geteuid", return_value=os.geteuid() + 1):
+            with self.assertRaises(PermissionError):
+                MigrationService(self.config, self.state)
+        self.assertEqual(stat.S_IMODE(journal.stat().st_mode), 0o770)
+        self.assertFalse((journal / ".worker.lock").exists())
+
+    def test_refuses_journal_symlink(self):
+        self.state.mkdir()
+        unrelated = self.root / "unrelated"
+        unrelated.mkdir()
+        unrelated.chmod(0o750)
+        (self.state / "migrations").symlink_to(unrelated, target_is_directory=True)
+        with self.assertRaises(OSError):
+            MigrationService(self.config, self.state)
+        self.assertEqual(stat.S_IMODE(unrelated.stat().st_mode), 0o750)
+        self.assertFalse((unrelated / ".worker.lock").exists())
 
 
 # The shared kubectl fixture identifies each API by kubeconfig filename. Read

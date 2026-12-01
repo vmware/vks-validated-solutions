@@ -15,7 +15,7 @@ from sso_probe.auth import origin, tls_context
 
 
 KEY = "org.vksmigrations.fcd"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 NAME = "VKS Migrations"
 MANIFEST = Path(__file__).with_name("web") / "plugin.json"
 
@@ -48,8 +48,10 @@ def extension(url, certificate, contact):
     return {
         "_typeName": "Extension", "key": KEY, "company": NAME, "version": VERSION,
         "description": description, "lastHeartbeatTime": datetime.now(timezone.utc).isoformat(),
-        "server": [{**common, "type": "MANIFEST_SERVER", "serverCertificate": certificate, "adminEmail": [contact]}],
-        "client": [{**common, "type": "vsphere-client-remote", "version": VERSION}],
+        "server": [{"_typeName": "ExtensionServerInfo", **common, "type": "MANIFEST_SERVER",
+                    "serverCertificate": certificate, "adminEmail": [contact]}],
+        "client": [{"_typeName": "ExtensionClientInfo", **common, "type": "vsphere-client-remote",
+                    "version": VERSION}],
     }
 
 

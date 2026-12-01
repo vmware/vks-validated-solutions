@@ -102,6 +102,41 @@ class PluginTests(unittest.TestCase):
         self.plugin.handle("/api/disconnect", SDK, {})
         self.assertIsNone(self.plugin.handle("/api/session", SDK, {})["pairedRoute"])
 
+    def test_pairing_command_uses_only_enrolled_workstation_settings(self):
+        configured = {"pluginURL": "https://[2001:db8::1]:8443/", "pluginCA": "~/lab's CAs/plugin.pem",
+                      "supervisorCA": "/workstation/trust/supervisor.pem"}
+        settings = {**CONFIG, "supervisorCA": "/config/supervisor.pem", "pairing": configured}
+        self.plugin = Plugin(settings, self.plugin.state)
+        self.plugin.vcenter.identity = self.verify
+        body = json.dumps({**self.route, "pairing": {"pluginURL": "https://from-request.test"}}).encode()
+        headers = {"Content-Type": "application/json", "X-Forwarded-Host": "proxy.test"}
+        self.assertEqual(self.http("POST", "/api/pair/start", body, headers)[0], 401)
+        status, _, reply = self.http("POST", "/api/pair/start", body, {**headers, "X-VKS-Plugin-Session": SDK})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(reply)["pairing"], {**configured, "pluginURL": "https://[2001:db8::1]:8443"})
+        self.assertNotIn(b"/config/supervisor.pem", reply)
+        self.assertNotIn("pairing", self.plugin.handle("/api/session", SDK, {}))
+
+    def test_legacy_and_system_trusted_pairing(self):
+        self.assertNotIn("pairing", self.plugin.handle("/api/pair/start", SDK, self.route))
+        pairing = {"pluginURL": "https://plugin.example.test"}
+        plugin = Plugin({**CONFIG, "pairing": pairing}, self.plugin.state)
+        plugin.vcenter.identity = self.verify
+        self.assertEqual(plugin.handle("/api/pair/start", SDK, self.route)["pairing"], pairing)
+
+    def test_invalid_pairing_enrollment_fails_at_startup(self):
+        for config in (None, {}, {"pluginURL": "http://plugin.example.test"},
+                       {"pluginURL": "https://plugin.example.test:65536"},
+                       {"pluginURL": "https://user@plugin.example.test"},
+                       {"pluginURL": "https://plugin.example.test/path"},
+                       {"pluginURL": "https://$PLUGIN_URL"},
+                       {"pluginURL": "https://plugin.example.test\n"},
+                       {"pluginURL": "https://plugin.example.test", "pluginCA": 123},
+                       {"pluginURL": "https://plugin.example.test", "supervisorCA": "a\nb"},
+                       {"pluginURL": "https://plugin.example.test", "token": "private"}):
+            with self.subTest(config=config), self.assertRaisesRegex(ValueError, "pairing"):
+                Plugin({**CONFIG, "pairing": config}, self.plugin.state)
+
     def test_pair_requires_same_user_in_both_clusters_and_real_group(self):
         for field, value, target in (("groups", ["sso:Administrators@wrong.test"], self.supervisor),
                                      ("user", "sso:bob@example.test", self.guest),

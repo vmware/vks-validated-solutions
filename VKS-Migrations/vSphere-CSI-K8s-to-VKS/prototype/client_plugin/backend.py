@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 import hashlib
 import os
 from pathlib import Path
+import re
 import secrets
 import threading
 import time
@@ -11,7 +12,7 @@ from types import SimpleNamespace
 
 from console.kube import NAMESPACE
 from sso_probe import probe
-from sso_probe.auth import ApiClient, origin, tls_context
+from sso_probe.auth import ApiClient, AuthError, origin, tls_context
 from .vcenter import APIError, VCenter
 
 
@@ -26,6 +27,33 @@ def digest(value):
 
 def credential(value):
     return isinstance(value, str) and 0 < len(value) <= 32768 and value.isascii() and all(32 < ord(c) < 127 for c in value)
+
+
+def workstation_pairing(config):
+    """Public connection details placed in the signed-in operator's pairing command."""
+    if not isinstance(config, dict) or set(config) - {"pluginURL", "pluginCA", "supervisorCA"}:
+        raise ValueError("pairing must contain pluginURL and optional pluginCA and supervisorCA paths")
+    url = config.get("pluginURL")
+    # Accept a DNS name or IP literal and an optional port. In particular, a
+    # URL copied to a workstation must never contain a shell variable or userinfo.
+    if not isinstance(url, str) or not re.fullmatch(r"https://(?:[a-z0-9.-]+|\[[a-f0-9:.]+\])(?::[0-9]+)?/?",
+                                                     url, re.IGNORECASE | re.ASCII):
+        raise ValueError("pairing.pluginURL must be the public HTTPS origin of the plug-in")
+    try:
+        host, _ = origin(url)
+    except AuthError as exc:
+        raise ValueError("Invalid pairing.pluginURL") from exc
+    if ":" not in host and not probe.DNS_SUBDOMAIN.fullmatch(host.removesuffix(".")):
+        raise ValueError("Invalid hostname in pairing.pluginURL")
+    result = {"pluginURL": url.removesuffix("/")}
+    for key in ("pluginCA", "supervisorCA"):
+        if key in config:
+            path = config[key]
+            if not isinstance(path, str) or not path.strip() or not path.isprintable() or path.startswith("-"):
+                raise ValueError(f"pairing.{key} must name a CA file on the operator's workstation")
+            # The workstation resolves these paths, including ~/ in an operator's home.
+            result[key] = path
+    return result
 
 
 class UserClusters:
@@ -82,6 +110,7 @@ class Plugin:
         self.routes = {}
         self.vcenter = VCenter(settings)
         origin(settings["supervisor"])
+        self.pairing = workstation_pairing(settings["pairing"]) if "pairing" in settings else None
         self.operator_groups = {probe.principal("administrators@" + settings["ssoDomain"])}
         for extra in settings.get("operatorGroups", []):
             name = probe.principal(extra)
@@ -149,8 +178,11 @@ class Plugin:
         browser.exchange = digest(code)
         browser.exchange_deadline = time.monotonic() + PAIR_SECONDS
         browser.expires = time.monotonic() + SESSION_SECONDS
-        return {"code": code, "expiresIn": PAIR_SECONDS,
-                "route": {k: route[k] for k in ("id", "supervisor", "hostingNamespace", "cluster")}}
+        result = {"code": code, "expiresIn": PAIR_SECONDS,
+                  "route": {k: route[k] for k in ("id", "supervisor", "hostingNamespace", "cluster")}}
+        if self.pairing is not None:
+            result["pairing"] = self.pairing
+        return result
 
     def authorization(self, user, clusters):
         # All security decisions use the two API servers' answers. No K8s groups

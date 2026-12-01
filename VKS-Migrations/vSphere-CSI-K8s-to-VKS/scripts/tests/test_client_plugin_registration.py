@@ -14,6 +14,12 @@ class RegistrationTests(unittest.TestCase):
     url = "https://plugin.example.test/plugin.json"
     contact = "platform@example.test"
 
+    def test_manifest_uses_versions_accepted_by_vsphere_9(self):
+        manifest = json.loads(register.MANIFEST.read_text())
+        supported = {"1.0.0", "1.0.1", "1.1.0", "1.2.0"}
+        self.assertIn(manifest["manifestVersion"], supported)
+        self.assertIn(manifest["requirements"]["plugin.api.version"], supported)
+
     def vcenter(self, returned_uuid="instance-1", existing=None):
         vc = Mock(vim="/sdk/vim25/8.0.3.0", guid="InStAnCe-1")
         content = {
@@ -39,6 +45,8 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(record["server"][0]["url"], self.url)
         self.assertEqual(record["server"][0]["serverCertificate"], "verified PEM certificate")
         self.assertEqual(record["server"][0]["type"], "MANIFEST_SERVER")
+        self.assertEqual(record["server"][0]["_typeName"], "ExtensionServerInfo")
+        self.assertEqual(record["client"][0]["_typeName"], "ExtensionClientInfo")
 
     def test_already_registered_never_overwrites(self):
         vc = self.vcenter(existing={"key": register.KEY, "version": "0.0.1"})

@@ -1,6 +1,6 @@
 # vSphere Client migration plug-in validation, 1 December 2026
 
-The plug-in HTTPS backend registered a new 1 GiB FCD through the lab Supervisor and discovered a migration candidate on the vanilla source. The remote UI ran in headless Chrome against a simulated vSphere Client SDK. The service and remote extension still need an installation test in the actual vSphere Client. [Operator walkthrough](../../examples/4-vsphere-client-plugin.md) · [Installation](../../prototype/client_plugin/INSTALL.md)
+The plug-in HTTPS backend registered a new 1 GiB FCD through the lab Supervisor and discovered a migration candidate on the vanilla source. The remote UI in this run used a simulated vSphere Client SDK. A subsequent installation test exercised the actual vSphere Client with the service running on the Supervisor. [Installed plug-in results](live-client-plugin-install-2026-12-01.md) · [Operator walkthrough](../../examples/4-vsphere-client-plugin.md) · [Installation](../../prototype/client_plugin/INSTALL.md)
 
 ## Live environment and results
 

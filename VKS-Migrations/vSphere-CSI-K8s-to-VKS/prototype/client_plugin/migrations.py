@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import stat
 import tempfile
 
 from console.connections import Connections
@@ -35,6 +36,32 @@ def require_permission(cluster, verb, group, resource, namespace=""):
         raise Problem(f"The signed-in user cannot {verb} {resource} in {namespace or 'cluster scope'}")
 
 
+def private_journal(state_dir):
+    """Re-establish journal privacy after CSI reapplies the Pod's fsGroup on mount."""
+    state = Path(state_dir)
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    parent = os.open(state, flags)
+    try:
+        try:
+            os.mkdir("migrations", mode=0o700, dir_fd=parent)
+        except FileExistsError:
+            pass
+        # Pin the directory itself before checking ownership and changing permissions.
+        journal = os.open("migrations", flags, dir_fd=parent)
+        try:
+            metadata = os.fstat(journal)
+            if metadata.st_uid != os.geteuid():
+                raise PermissionError("The migration journal must be owned by the plug-in user")
+            if stat.S_IMODE(metadata.st_mode) != 0o700:
+                os.fchmod(journal, 0o700)
+        finally:
+            os.close(journal)
+    finally:
+        os.close(parent)
+    return state / "migrations"
+
+
 class MigrationService:
     def __init__(self, config, state_dir):
         if not isinstance(config.get("sources"), dict) or not config["sources"]:
@@ -42,7 +69,7 @@ class MigrationService:
         self.config = config
         # All operators share the existing exclusive worker lock and durable
         # journal. Destination credentials are scoped separately per request.
-        self.worker = Worker(None, Path(state_dir) / "migrations")
+        self.worker = Worker(None, private_journal(state_dir))
 
     def connections(self, route, scratch, supervisor_token, guest_token):
         if not route.get("storageClass"):
