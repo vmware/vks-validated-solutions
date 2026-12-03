@@ -1,12 +1,12 @@
 #   Helm chart config reference: https://developer.hashicorp.com/vault/docs/deploy/kubernetes/helm/configuration
 #   Helm TLS example:            https://developer.hashicorp.com/vault/docs/deploy/kubernetes/helm/examples/standalone-tls
-#   Chart pinned to 0.34.1 / Vault 2.0.4 (https://developer.hashicorp.com/vault/docs/deploy/kubernetes/helm/run)
+#   Chart pinned to 0.35.0 / Vault 2.2.2 (https://developer.hashicorp.com/vault/docs/deploy/kubernetes/helm/run)
 global:
   tlsDisable: false
 
 server:
   image:
-    tag: "2.0.4"                      # pin; matches chart 0.34.1
+    tag: "2.2.2"                      # pin; matches chart 0.35.0
 
   extraEnvironmentVars:
     # Replaces VAULT_SKIP_VERIFY. Sets the SNI/hostname used to verify the cert
