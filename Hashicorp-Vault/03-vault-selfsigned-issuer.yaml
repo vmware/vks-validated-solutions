@@ -34,7 +34,7 @@ spec:
     - vault-0.vault-internal
     - vault-1.vault-internal
     - vault-2.vault-internal
-    - vault.vtechk8s.com
+    - vault.example.com
     - localhost
   ipAddresses:
     - 127.0.0.1
