@@ -7,6 +7,7 @@ import mimetypes
 import os
 import re
 from pathlib import Path
+import re
 import ssl
 import sys
 from urllib.parse import urlsplit
@@ -19,6 +20,7 @@ from .vcenter import APIError
 
 WEB = Path(__file__).with_name("web")
 MAX_BODY = 128 * 1024
+SAFE_WEB_FILENAME = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -26,9 +28,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(30)
 
+    @staticmethod
+    def _safe_header_mime(value):
+        if not isinstance(value, str) or not value:
+            return "application/octet-stream"
+        # Prevent header injection/response splitting.
+        sanitized = value.replace("\r", "").replace("\n", "").strip()
+        if not sanitized:
+            return "application/octet-stream"
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in sanitized):
+            return "application/octet-stream"
+        # Conservative allowlist for media types and parameters.
+        allowed = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$&^_.+-/;=: \"")
+        if any(ch not in allowed for ch in sanitized):
+            return "application/octet-stream"
+        return sanitized
+
     def send(self, status, data, mime, *, head=False):
         self.send_response(status)
-        self.send_header("Content-Type", mime)
+        self.send_header("Content-Type", self._safe_header_mime(mime))
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -69,6 +87,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise APIError(404, "File not found.")
             mime = mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
             return self.send(200, candidate.read_bytes(), mime, head=method == "HEAD")
+            safe_name = Path(filename).name
+            if safe_name != filename or safe_name.startswith(".") or not SAFE_WEB_FILENAME.fullmatch(safe_name):
+                raise APIError(404, "File not found.")
+            candidate = WEB / safe_name
+            try:
+                web_root = WEB.resolve()
+                resolved = candidate.resolve()
+                resolved.relative_to(web_root)
+            except (OSError, ValueError):
+                raise APIError(404, "File not found.")
+            if not resolved.is_file():
+                raise APIError(404, "File not found.")
+            mime = mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
+            return self.send(200, resolved.read_bytes(), mime, head=method == "HEAD")
         if target.query or target.fragment:
             raise APIError(400, "API operations take parameters in their JSON body.")
         if path == "/api/session":

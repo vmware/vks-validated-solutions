@@ -117,13 +117,29 @@ try {
     if (out.exceptionDetails) throw new Error(out.exceptionDetails.exception?.description || "Evaluation failed");
     return out.result.value;
   }
+  const UNSAFE_JS_CHAR_MAP = {
+    "<": "\\u003C",
+    ">": "\\u003E",
+    "/": "\\u002F",
+    "\\": "\\\\",
+    "\b": "\\b",
+    "\f": "\\f",
+    "\n": "\\n",
+    "\r": "\\r",
+    "\t": "\\t",
+    "\0": "\\0",
+    "\u2028": "\\u2028",
+    "\u2029": "\\u2029"
+  };
+  const escapeUnsafeChars = value => value.replace(/[<>\/\\\b\f\n\r\t\0\u2028\u2029]/g, ch => UNSAFE_JS_CHAR_MAP[ch]);
+  const safeJsStringLiteral = value => escapeUnsafeChars(JSON.stringify(value));
   async function wait(expression) {
     const end = Date.now()+12000;
     while (Date.now()<end) { if (await ui(expression)) return; await delay(50); }
     throw new Error("Timed out waiting for " + expression + " · " + await ui(`id("error")?.textContent`));
   }
-  const click = id => ui(`id(${JSON.stringify(id)}).click()`);
-  const submit = id => ui(`id(${JSON.stringify(id)}).requestSubmit()`);
+  const click = id => ui(`id(${safeJsStringLiteral(id)}).click()`);
+  const submit = id => ui(`id(${safeJsStringLiteral(id)}).requestSubmit()`);
   await wait(`id("connection") && !id("connection").hidden`);
   assert.equal(await ui(`d.documentElement.dataset.theme`), "dark");
   await cdp("Emulation.setDeviceMetricsOverride", {width:390,height:800,deviceScaleFactor:1,mobile:false}, sessionId);
