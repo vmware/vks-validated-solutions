@@ -29,9 +29,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _safe_header_mime(value):
         if not isinstance(value, str) or not value:
             return "application/octet-stream"
-        if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        # Prevent header injection/response splitting.
+        sanitized = value.replace("\r", "").replace("\n", "").strip()
+        if not sanitized:
             return "application/octet-stream"
-        return value
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in sanitized):
+            return "application/octet-stream"
+        # Conservative allowlist for media types and parameters.
+        allowed = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$&^_.+-/;=: \"")
+        if any(ch not in allowed for ch in sanitized):
+            return "application/octet-stream"
+        return sanitized
 
     def send(self, status, data, mime, *, head=False):
         self.send_response(status)
