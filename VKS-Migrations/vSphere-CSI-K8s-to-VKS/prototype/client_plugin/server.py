@@ -6,6 +6,7 @@ import json
 import mimetypes
 import os
 from pathlib import Path
+import re
 import ssl
 import sys
 from urllib.parse import urlsplit
@@ -18,6 +19,7 @@ from .vcenter import APIError
 
 WEB = Path(__file__).with_name("web")
 MAX_BODY = 128 * 1024
+SAFE_WEB_FILENAME = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -53,7 +55,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise APIError(405, "Method not allowed.")
             # Only the flat, packaged public files are reachable.
             filename = path[1:] or "index.html"
-            if "/" in filename or filename.startswith("."):
+            if "/" in filename or filename.startswith(".") or not SAFE_WEB_FILENAME.fullmatch(filename):
                 raise APIError(404, "File not found.")
             candidate = (WEB / filename)
             try:
