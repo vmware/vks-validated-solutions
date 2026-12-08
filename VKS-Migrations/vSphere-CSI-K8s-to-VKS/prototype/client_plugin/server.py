@@ -25,9 +25,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(30)
 
+    @staticmethod
+    def _safe_header_mime(value):
+        if not isinstance(value, str) or not value:
+            return "application/octet-stream"
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+            return "application/octet-stream"
+        return value
+
     def send(self, status, data, mime, *, head=False):
         self.send_response(status)
-        self.send_header("Content-Type", mime)
+        self.send_header("Content-Type", self._safe_header_mime(mime))
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
