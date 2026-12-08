@@ -6,6 +6,7 @@ import json
 import mimetypes
 import os
 from pathlib import Path
+import re
 import ssl
 import sys
 from urllib.parse import urlsplit
@@ -18,6 +19,7 @@ from .vcenter import APIError
 
 WEB = Path(__file__).with_name("web")
 MAX_BODY = 128 * 1024
+SAFE_WEB_FILENAME = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -69,10 +71,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise APIError(405, "Method not allowed.")
             # Only the flat, packaged public files are reachable.
             filename = path[1:] or "index.html"
-            if "/" in filename or filename.startswith(".") or not (WEB / filename).is_file():
+            safe_name = Path(filename).name
+            if safe_name != filename or safe_name.startswith(".") or not SAFE_WEB_FILENAME.fullmatch(safe_name):
                 raise APIError(404, "File not found.")
-            mime = mimetypes.guess_type(filename)[0] or "application/octet-stream"
-            return self.send(200, (WEB / filename).read_bytes(), mime, head=method == "HEAD")
+            candidate = WEB / safe_name
+            try:
+                web_root = WEB.resolve()
+                resolved = candidate.resolve()
+                resolved.relative_to(web_root)
+            except (OSError, ValueError):
+                raise APIError(404, "File not found.")
+            if not resolved.is_file():
+                raise APIError(404, "File not found.")
+            mime = mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
+            return self.send(200, resolved.read_bytes(), mime, head=method == "HEAD")
         if target.query or target.fragment:
             raise APIError(400, "API operations take parameters in their JSON body.")
         if path == "/api/session":
