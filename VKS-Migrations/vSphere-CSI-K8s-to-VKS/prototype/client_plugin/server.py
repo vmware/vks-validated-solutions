@@ -53,10 +53,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise APIError(405, "Method not allowed.")
             # Only the flat, packaged public files are reachable.
             filename = path[1:] or "index.html"
-            if "/" in filename or filename.startswith(".") or not (WEB / filename).is_file():
+            if "/" in filename or filename.startswith("."):
+                raise APIError(404, "File not found.")
+            web_root = WEB.resolve()
+            candidate = (WEB / filename).resolve()
+            try:
+                candidate.relative_to(web_root)
+            except ValueError:
+                raise APIError(404, "File not found.")
+            if not candidate.is_file():
                 raise APIError(404, "File not found.")
             mime = mimetypes.guess_type(filename)[0] or "application/octet-stream"
-            return self.send(200, (WEB / filename).read_bytes(), mime, head=method == "HEAD")
+            return self.send(200, candidate.read_bytes(), mime, head=method == "HEAD")
         if target.query or target.fragment:
             raise APIError(400, "API operations take parameters in their JSON body.")
         if path == "/api/session":
